@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace mon\auth\api\nonce;
 
-use mon\auth\api\contract\NonceStore;
 use mon\auth\exception\ApiException;
+use mon\auth\api\contract\NonceStore;
 
 /**
  * 基于Redis的签名nonce防重放存储
