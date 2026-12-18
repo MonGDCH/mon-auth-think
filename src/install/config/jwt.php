@@ -7,6 +7,8 @@
 |
 */
 
+declare(strict_types=1);
+
 return [
     // 默认权限配置标识
     'default' => 'admin',

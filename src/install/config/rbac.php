@@ -7,6 +7,8 @@
 |
 */
 
+declare(strict_types=1);
+
 return [
     // 角色表             
     'auth_role'         => 'auth_role',

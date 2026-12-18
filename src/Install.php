@@ -111,9 +111,9 @@ class Install
     /**
      * 获取生成的随机key
      *
-     * @return void
+     * @return string
      */
-    protected static function getKey()
+    protected static function getKey(): string
     {
         return Common::randString(24, 5, '~!@#{}|$^&*()-_+%`');
     }

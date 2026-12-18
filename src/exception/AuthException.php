@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace mon\auth\exception;
 
+use Throwable;
+use Exception;
+
 /**
  * 权限模型异常
  * 
  * @author Mon <985558837@qq.com>
  * @version 1.0.0
  */
-class AuthException extends \Exception
+class AuthException extends Exception
 {
     /**
      * 权限模块未初始化
@@ -49,7 +52,7 @@ class AuthException extends \Exception
      * @param array $data       异常绑定数据
      * @param Throwable $previous  异常
      */
-    public function __construct(string $message, int $code = 0, int $status = 403, array $data = [], ?\Throwable $previous = null)
+    public function __construct(string $message, int $code = 0, int $status = 403, array $data = [], ?Throwable $previous = null)
     {
         $this->status = $status;
         $this->data = $data;

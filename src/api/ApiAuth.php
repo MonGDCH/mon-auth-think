@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace mon\auth\api;
 
 use mon\auth\api\contract\Dao;

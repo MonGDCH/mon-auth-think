@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace mon\auth\api\nonce;
 
-use mon\auth\api\contract\NonceStore;
+use Throwable;
 use mon\auth\exception\APIException;
+use mon\auth\api\contract\NonceStore;
 
 /**
  * 基于Redis的签名nonce防重放存储
@@ -62,7 +63,7 @@ class RedisNonceStore implements NonceStore
         try {
             // SET key value NX EX ttl 原子操作：返回false即已存在（重放）
             $result = $this->client->set($key, '1', ['nx', 'ex' => $ttl]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             throw new APIException('nonce存储写入失败：' . $e->getMessage(), APIException::SIGN_REPLAY);
         }
 

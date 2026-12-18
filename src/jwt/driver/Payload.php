@@ -60,7 +60,7 @@ class Payload
     /**
      * 设置sub, 签发主题
      *
-     * @param  mixed $issuer 所面向的用户
+     * @param  mixed $sub 所面向的用户
      * @return Payload
      */
     public function setSub($sub): Payload
