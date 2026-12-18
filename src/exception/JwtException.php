@@ -89,6 +89,7 @@ class JwtException extends AuthException
      *
      * @param string $message   错误信息
      * @param integer $code     错误码
+     * @param integer $status   状态码
      * @param array $data       异常绑定数据
      * @param Throwable $previous  异常
      */

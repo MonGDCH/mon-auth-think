@@ -253,7 +253,7 @@ SignatureAuth::instance()->init([
 
 | 中间件 | 说明 |
 |---|---|
-| `JwtMiddleware` | 校验`X-Authorization`或`Authorization: Bearer`头中的JWT |
+| `JwtMiddleware` | 校验`Authorization: Bearer`头中的JWT（已废弃`X-Authorization`头） |
 | `AccessTokenMiddleware` | 校验AccessToken |
 | `SignatureMiddleware` | 校验接口签名 |
 | `RbacMiddleware` | 按请求path校验RBAC权限 |

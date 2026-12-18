@@ -1,5 +1,18 @@
 # 更新日志
 
+## 未发布
+
+### 行为变更（破坏性）
+
+- **`JwtMiddleware`彻底废弃`X-Authorization`请求头**：仅从标准的`Authorization: Bearer <token>`（或直接`Authorization: <token>`）读取Token，仍使用`X-Authorization`的调用方升级后将收到“请先登录”。`Bearer`前缀解析改为忽略大小写、Tab及多余空格；
+- **`JwtMiddleware`校验`aud`用户标识**：`aud`缺失、为空串或非标量（数组/对象）时直接抛出`JwtException`，`$request->uid`保证为`int`或非空`string`，避免非法值流入下游RBAC校验。
+
+### 修复与改进
+
+- `src`目录统一补充`declare(strict_types=1)`，并修正`Install::getKey()`返回值类型声明、`Payload::setSub()`/`Token::verify()`/`AccessToken::parse()`等docblock与签名不一致的问题；
+- `AuthException`、`JwtException`构造函数docblock补齐缺失的`@param integer $status`；
+- `.phpunit.result.cache`加入`.gitignore`。
+
 ## v1.1.0（2026-11-07）
 
 安全加固与标准加密升级版本。**包含多处行为变更，升级前请阅读文末的升级说明。**

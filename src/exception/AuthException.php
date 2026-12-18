@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace mon\auth\exception;
 
-use Throwable;
 use Exception;
+use Throwable;
 
 /**
  * 权限模型异常
@@ -49,6 +49,7 @@ class AuthException extends Exception
      *
      * @param string $message   错误信息
      * @param integer $code     错误码
+     * @param integer $status   状态码
      * @param array $data       异常绑定数据
      * @param Throwable $previous  异常
      */

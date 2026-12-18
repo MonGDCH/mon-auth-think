@@ -36,11 +36,12 @@ class JwtMiddleware implements Middlewareinterface
 
         // 验证获取Token数据
         $data = JwtService::instance()->getTokenData($token);
-        // 记录用户ID（aud缺失或为空视为无效Token，fail-closed）
-        if (!isset($data['aud']) || $data['aud'] === '' || $data['aud'] === null) {
+        // 记录用户ID（aud缺失或非标量视为无效Token，fail-closed）
+        $aud = $data['aud'] ?? null;
+        if (!is_int($aud) && !(is_string($aud) && $aud !== '')) {
             throw new JwtException('Token缺少有效的用户标识');
         }
-        $request->uid = $data['aud'];
+        $request->uid = $aud;
         // 记录Token数据
         $request->jwt = $data;
 
@@ -55,12 +56,13 @@ class JwtMiddleware implements Middlewareinterface
      */
     public function getToken(RequestInterface $request): string
     {
-        // 支持标准的 Authorization: Bearer <token> 或直接 Authorization: <token>
+        // 仅支持标准的 Authorization: Bearer <token> 或直接 Authorization: <token>
         $token = $request->header('Authorization', '');
-        if ($token && stripos($token, 'bearer ') === 0) {
-            $token = trim(substr($token, 7));
+        // 剥离 Bearer 前缀，兼容大小写、Tab 及多余空格
+        if (preg_match('/^bearer\b/i', $token)) {
+            $token = trim(preg_replace('/^bearer\b/i', '', $token));
         }
 
-        return $token;
+        return trim($token);
     }
 }
