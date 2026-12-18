@@ -100,10 +100,22 @@ class Install
         foreach (static::$config_relation as $source => $dest) {
             $sourceFile = $source_path . $source;
             $destFile = ROOT_PATH . DIRECTORY_SEPARATOR . $dest;
+            // 已存在的配置直接跳过：避免重新生成密钥/盐导致存量Token全部失效，
+            // 常驻进程滚动reload期间新旧worker密钥不一致还会出现随机401
+            if (file_exists($destFile)) {
+                echo 'Skip File ' . $destFile . " (already exists, delete it manually if you need to regenerate the key)\r\n";
+                continue;
+            }
             $content = File::read($sourceFile);
             // 绑定key值
             $content = sprintf($content, static::getKey());
-            File::createFile($content, $destFile, false);
+            // 先写临时文件再原子替换：避免并发publish时半写内容或两份不同密钥交错覆盖（rename在原子性上优于直接覆盖写）
+            $tmpFile = $destFile . '.tmp.' . uniqid('', true);
+            if (File::createFile($content, $tmpFile, false) === false || !rename($tmpFile, $destFile)) {
+                @unlink($tmpFile);
+                echo 'Create File failed: ' . $destFile . "\r\n";
+                continue;
+            }
             echo 'Create File ' . $destFile . "\r\n";
         }
     }

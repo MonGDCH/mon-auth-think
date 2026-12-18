@@ -6,16 +6,16 @@ namespace mon\auth\tests\api;
 
 use PHPUnit\Framework\TestCase;
 use mon\auth\api\AccessTokenAuth;
-use mon\auth\exception\APIException;
+use mon\auth\exception\ApiException;
 
 /**
  * AccessTokenAuth 全链路测试（ArrayDao数据源）
  */
 class AccessTokenAuthTest extends TestCase
 {
-    protected function auth(): AccessTokenAuth
+    protected function auth(array $extra = []): AccessTokenAuth
     {
-        return new AccessTokenAuth([
+        $config = array_merge([
             'salt'  => 'test_salt',
             'expire'    => 60,
             'dao' => [
@@ -26,7 +26,8 @@ class AccessTokenAuthTest extends TestCase
                     ],
                 ],
             ],
-        ]);
+        ], $extra);
+        return new AccessTokenAuth($config);
     }
 
     public function testCreateAndGetTokenDataRoundTrip(): void
@@ -45,16 +46,16 @@ class AccessTokenAuthTest extends TestCase
         $auth = $this->auth();
         $token = $auth->createToken('APP001', '127.0.0.1');
 
-        $this->expectException(APIException::class);
-        $this->expectExceptionCode(APIException::ACCESS_TOKEN_INVALID);
+        $this->expectException(ApiException::class);
+        $this->expectExceptionCode(ApiException::ACCESS_TOKEN_INVALID);
         $auth->getTokenData($token, 'APP001', '10.0.0.1');
     }
 
     public function testUnknownAppRejected(): void
     {
         $auth = $this->auth();
-        $this->expectException(APIException::class);
-        $this->expectExceptionCode(APIException::APPID_NOT_FOUND);
+        $this->expectException(ApiException::class);
+        $this->expectExceptionCode(ApiException::APPID_NOT_FOUND);
         $auth->createToken('APP404', '127.0.0.1');
     }
 
@@ -73,8 +74,8 @@ class AccessTokenAuthTest extends TestCase
             ],
         ]);
 
-        $this->expectException(APIException::class);
-        $this->expectExceptionCode(APIException::APPID_STATUS_ERROR);
+        $this->expectException(ApiException::class);
+        $this->expectExceptionCode(ApiException::APPID_STATUS_ERROR);
         $auth->createToken('APP001', '127.0.0.1');
     }
 
@@ -128,5 +129,13 @@ class AccessTokenAuthTest extends TestCase
         $token = $auth->createToken('APP001', '127.0.0.1', ['scope' => 'api']);
         $data = $auth->getTokenData($token, 'APP001', '127.0.0.1');
         $this->assertSame('api', $data['scope']);
+    }
+
+    public function testEmptySaltRejected(): void
+    {
+        // 盐必须显式配置，默认空值时fail-closed拒绝初始化
+        $this->expectException(ApiException::class);
+        $this->expectExceptionCode(ApiException::AUTH_INIT_ERROR);
+        $this->auth(['salt' => '']);
     }
 }

@@ -11,6 +11,7 @@ use mon\auth\rbac\Auth;
 use mon\auth\rbac\Validate;
 use mon\auth\exception\RbacDaoException;
 use mon\auth\rbac\UpdateChildrenService;
+use mon\auth\rbac\dao\concern\FreshValidator;
 
 /**
  * 角色模型
@@ -20,6 +21,8 @@ use mon\auth\rbac\UpdateChildrenService;
  */
 class Role extends Dao
 {
+    use FreshValidator;
+
     /**
      * Auth实例
      *
@@ -66,9 +69,10 @@ class Role extends Dao
      */
     public function add(array $option, array $ext = []): int
     {
-        $check = $this->validate()->scope('role_add')->data($option)->check();
+        $validate = $this->validate();
+        $check = $validate->scope('role_add')->data($option)->check();
         if (!$check) {
-            throw new RbacDaoException('新增角色参数错误：' . $this->validate()->getError());
+            throw new RbacDaoException('新增角色参数错误：' . $validate->getError());
         }
         $pid = $option['pid'];
         $pids = '0';
@@ -124,9 +128,10 @@ class Role extends Dao
      */
     public function modify(array $option, array $ext = []): bool
     {
-        $check = $this->validate()->scope('role_modify')->data($option)->check();
+        $validate = $this->validate();
+        $check = $validate->scope('role_modify')->data($option)->check();
         if (!$check) {
-            throw new RbacDaoException('修改角色信息参数错误：' . $this->validate()->getError());
+            throw new RbacDaoException('修改角色信息参数错误：' . $validate->getError());
         }
         // 获取数据
         $info = $this->where(['id' => $option['id']])->get();
@@ -179,44 +184,54 @@ class Role extends Dao
             }
         }
 
-        // 更新后代数据
-        $updateChildrenData = [];
-        $sdk = new UpdateChildrenService($this->table);
-        if ($removedPermissions || $updateChildrenInvalidStatus || $updatePids) {
-            // 更新后代数据服务
-            $childrens = $sdk->getTree()->getChildren($idx);
-            // 修改了父级角色
-            if ($updatePids) {
-                // 更新pids
-                $childrenTree = (new Tree(['root' => $idx]))->data($childrens)->getTree();
-                $descendantList = $sdk->getDescendantList($childrenTree, $pids);
-                $updateChildrenData = array_column($descendantList, null, 'id');
-            }
-
-            foreach ($childrens as $child) {
-                $key = $child['id'];
-                // 更新状态
-                if ($updateChildrenInvalidStatus) {
-                    $updateChildrenData[$key]['id'] = $key;
-                    $updateChildrenData[$key]['status'] = $status;
+        // 更新数据（开启事务后再读取子树快照并计算后代更新，缩小并发窗口，快照过期风险由事务内锁复核兜底）
+        $this->startTrans();
+        try {
+            // 更新后代数据
+            $updateChildrenData = [];
+            // 传入Dao的连接配置，保证子树快照、加锁与批量更新在同一连接/事务内
+            $sdk = new UpdateChildrenService($this->table, 'id', 'pid', 'pids', $this->getConnection());
+            if ($removedPermissions || $updateChildrenInvalidStatus || $updatePids) {
+                // 更新后代数据服务
+                $childrens = $sdk->getTree()->getChildren($idx);
+                // 修改了父级角色
+                if ($updatePids) {
+                    // 更新pids
+                    $childrenTree = (new Tree(['root' => $idx]))->data($childrens)->getTree();
+                    $descendantList = $sdk->getDescendantList($childrenTree, $pids);
+                    $updateChildrenData = array_column($descendantList, null, 'id');
                 }
-                // 判断是否修改减少了权限规则，如果减少了权限规则，需要更新子级角色的权限规则
-                if ($removedPermissions) {
-                    $child_rules = explode(',', $child['rules']);
-                    $new_child_rules = array_diff($child_rules, $removedPermissions);
-                    // 判断是否存在修改
-                    if (count($new_child_rules) != count($child_rules)) {
-                        sort($new_child_rules);
+
+                foreach ($childrens as $child) {
+                    $key = $child['id'];
+                    // 更新状态
+                    if ($updateChildrenInvalidStatus) {
                         $updateChildrenData[$key]['id'] = $key;
-                        $updateChildrenData[$key]['rules'] = implode(',', $new_child_rules);
+                        $updateChildrenData[$key]['status'] = $status;
+                    }
+                    // 判断是否修改减少了权限规则，如果减少了权限规则，需要更新子级角色的权限规则
+                    if ($removedPermissions) {
+                        $child_rules = explode(',', $child['rules']);
+                        $new_child_rules = array_diff($child_rules, $removedPermissions);
+                        // 判断是否存在修改
+                        if (count($new_child_rules) != count($child_rules)) {
+                            sort($new_child_rules);
+                            $updateChildrenData[$key]['id'] = $key;
+                            $updateChildrenData[$key]['rules'] = implode(',', $new_child_rules);
+                        }
                     }
                 }
             }
-        }
+            // 并发防护：事务内加锁重读并复核，前面校验阶段读取的数据可能已被并发修改
+            $lockedInfo = $this->where(['id' => $idx])->lock(true)->get();
+            if (!$lockedInfo
+                || $lockedInfo['pid'] != $info['pid']
+                || $lockedInfo['status'] != $info['status']
+                || $lockedInfo['rules'] != $info['rules']
+            ) {
+                throw new RbacDaoException('修改角色信息失败： 角色数据已发生变更，请刷新后重试');
+            }
 
-        // 更新数据
-        $this->startTrans();
-        try {
             // 修改角色信息
             $modifyInfo = array_merge($ext, [
                 'title'     => $option['title'],

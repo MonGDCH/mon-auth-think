@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace mon\auth\api;
 
 use mon\util\Instance;
+use mon\auth\api\concern\SaltGuard;
 use mon\auth\api\driver\AccessToken;
-use mon\auth\exception\APIException;
+use mon\auth\exception\ApiException;
 
 /**
  * AccessToken签名API权限控制
@@ -35,8 +36,8 @@ class AccessTokenAuth extends ApiAuth
         ],
         // 有效时间，单位秒
         'expire'    => 7200,
-        // 默认加密盐
-        'salt'      => 'a!khg#-$%iu_ow1.08',
+        // 加密盐，必须显式配置，未配置时初始化将抛出异常
+        'salt'      => '',
         // Token签发格式：gcm=AES-256-GCM认证加密（推荐），nbed64=旧版自研加密
         'token_format'  => 'gcm',
         // 兼容解析旧版格式token（迁移期双读，确认存量token全部过期后可关闭）
@@ -69,6 +70,26 @@ class AccessTokenAuth extends ApiAuth
     ];
 
     /**
+     * 获取单例实例
+     *
+     * 带配置调用时会以「默认配置 + 入参」重新初始化，不会静默忽略后续传入的配置；
+     * 需要每个请求使用独立实例时请使用 newInstance()
+     *
+     * @param mixed ...$args 首个参数为配置数组
+     * @throws ApiException
+     * @return static
+     */
+    public static function instance(...$args)
+    {
+        $config = $args[0] ?? [];
+        if (!is_array($config)) {
+            throw new ApiException('初始化配置必须为数组', ApiException::AUTH_INIT_ERROR);
+        }
+
+        return static::resolveInstance($config);
+    }
+
+    /**
      * 获取驱动实例
      *
      * @return AccessToken
@@ -85,16 +106,16 @@ class AccessTokenAuth extends ApiAuth
      * @param string $secret    应用秘钥
      * @param string $ip        签发ip地址
      * @param array $extend     扩展数据
-     * @throws APIException
+     * @throws ApiException
      * @return string
      */
     public function create(string $app_id, string $secret, string $ip = '', array $extend = []): string
     {
         if (!$this->isInit()) {
-            throw new APIException('未初始化权限控制', APIException::AUTH_INIT_ERROR);
+            throw new ApiException('未初始化权限控制', ApiException::AUTH_INIT_ERROR);
         }
 
-        return $this->getDriver()->create($app_id, $secret, $extend, $ip, $this->getConfig('expire'));
+        return $this->getDriver()->create($app_id, $secret, $extend, $ip, (int) $this->getConfig('expire'));
     }
 
     /**
@@ -103,11 +124,15 @@ class AccessTokenAuth extends ApiAuth
      * @param string $app_id    应用ID
      * @param string $ip        签发ip地址
      * @param array $extend     扩展数据
-     * @throws APIException
+     * @throws ApiException
      * @return string
      */
     public function createToken(string $app_id, string $ip = '', array $extend = []): string
     {
+        if (!$this->isInit()) {
+            throw new ApiException('未初始化权限控制', ApiException::AUTH_INIT_ERROR);
+        }
+
         // 获取应用信息
         $info = $this->getAppInfo($app_id);
 
@@ -122,13 +147,13 @@ class AccessTokenAuth extends ApiAuth
      * @param string $app_id    应用ID
      * @param string $secret    应用秘钥
      * @param string $ip        请求ip地址
-     * @throws APIException
+     * @throws ApiException
      * @return array
      */
     public function getData(string $token, string $app_id, string $secret, string $ip = ''): array
     {
         if (!$this->isInit()) {
-            throw new APIException('未初始化权限控制', APIException::AUTH_INIT_ERROR);
+            throw new ApiException('未初始化权限控制', ApiException::AUTH_INIT_ERROR);
         }
 
         return $this->getDriver()->getData($token, $app_id, $secret, $ip);
@@ -144,6 +169,10 @@ class AccessTokenAuth extends ApiAuth
      */
     public function getTokenData(string $token, string $app_id, string $ip = ''): array
     {
+        if (!$this->isInit()) {
+            throw new ApiException('未初始化权限控制', ApiException::AUTH_INIT_ERROR);
+        }
+
         // 获取应用信息
         $info = $this->getAppInfo($app_id);
 
@@ -157,6 +186,9 @@ class AccessTokenAuth extends ApiAuth
      */
     protected function initDriver()
     {
+        // 盐必须显式配置，未配置（默认空值）或仍为配置模板占位符时直接拒绝初始化
+        $salt = (string) $this->getConfig('salt');
+        SaltGuard::assert($salt, 'AccessToken');
         // 获取AccessToken实例
         $this->driver = new AccessToken($this->getConfig('salt'), $this->getConfig('field'), [
             'format'        => $this->getConfig('token_format'),

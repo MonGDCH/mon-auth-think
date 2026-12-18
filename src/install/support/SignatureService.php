@@ -43,13 +43,15 @@ class SignatureService
     /**
      * 注册配置信息
      *
+     * 增量覆盖配置文件中的同名配置项，避免只传入局部配置（如运行期注入 nonce_store）时丢失盐等配置
+     *
      * @param array $config 配置信息
      * @return SignatureService
      */
     public function register(array $config): SignatureService
     {
         $config = $this->parseConfig($config);
-        $this->getService()->init($config);
+        $this->getService()->setConfig($config);
         return $this;
     }
 
@@ -57,7 +59,7 @@ class SignatureService
      * 获取应用信息
      *
      * @param string $app_id    应用ID
-     * @throws \mon\auth\exception\APIException
+     * @throws \mon\auth\exception\ApiException
      * @return array
      */
     public function getAppInfo(string $app_id): array
@@ -71,7 +73,7 @@ class SignatureService
      * @param string $app_id    应用ID
      * @param string $secret    应用秘钥
      * @param array $data       需要签名的数据
-     * @throws \mon\auth\exception\APIException
+     * @throws \mon\auth\exception\ApiException
      * @return array
      */
     public function create(string $app_id, string $secret, array $data = []): array
@@ -84,7 +86,7 @@ class SignatureService
      *
      * @param string $app_id    应用ID
      * @param array $data       需要签名的数据
-     * @throws \mon\auth\exception\APIException
+     * @throws \mon\auth\exception\ApiException
      * @return array
      */
     public function createToken(string $app_id, array $data = []): array
@@ -97,7 +99,7 @@ class SignatureService
      *
      * @param string $secret    应用秘钥
      * @param array $data       签名数据
-     * @throws \mon\auth\exception\APIException
+     * @throws \mon\auth\exception\ApiException
      * @return boolean
      */
     public function check(string $secret, array $data): bool
@@ -109,7 +111,7 @@ class SignatureService
      * 验证签名
      *
      * @param array $data   签名数据
-     * @throws \mon\auth\exception\APIException
+     * @throws \mon\auth\exception\ApiException
      * @return boolean
      */
     public function checkToken(array $data): bool

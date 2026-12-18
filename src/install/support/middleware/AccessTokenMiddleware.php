@@ -6,7 +6,7 @@ namespace support\auth\middleware;
 
 use Closure;
 use mon\http\Response;
-use mon\auth\exception\APIException;
+use mon\auth\exception\ApiException;
 use support\auth\AccessTokenService;
 use mon\http\interfaces\RequestInterface;
 use mon\http\interfaces\Middlewareinterface;
@@ -32,10 +32,10 @@ class AccessTokenMiddleware implements Middlewareinterface
         $appid = $request->post('app_id', null);
         // Token
         $token = $request->post('access_token', null);
-        // 验证参数
-        if (empty($token) || empty($appid)) {
+        // 验证参数（严格判断，避免"0"值被empty误判为空）
+        if ($token === null || $token === '' || $appid === null || $appid === '') {
             // 不存在APPID或Token
-            throw new APIException('无效的App Access Token数据');
+            throw new ApiException('无效的App Access Token数据');
         }
 
         // 验证签名，获取Token中的数据

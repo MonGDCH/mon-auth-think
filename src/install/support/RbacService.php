@@ -13,7 +13,7 @@ use mon\auth\rbac\Auth;
  * 
  * @method array getAuthIds(integer|string $uid) 获取角色权限节点对应权限
  * @method array getAuthList(integer|string $uid) 获取用户权限规则列表
- * @method array getRule(integer|string $uid) 获取权限规则
+ * @method array getRule(integer|string $uid, array $ids = null) 获取权限规则
  * @method mixed dao(string $name, boolean $cache = true) 获取权限操作Dao模型
  *
  * @author Mon <985558837@qq.com>
@@ -47,12 +47,14 @@ class RbacService
     /**
      * 注册配置信息
      *
+     * 增量覆盖配置文件中的同名配置项，同时丢弃已缓存的Dao实例（表名可能已变更）
+     *
      * @param array $config 配置信息
      * @return RbacService
      */
     public function register(array $config): RbacService
     {
-        $this->getService()->init($config);
+        $this->getService()->setConfig($config);
         return $this;
     }
 

@@ -6,11 +6,13 @@ namespace mon\auth\exception;
 
 /**
  * API相关异常
- * 
+ *
+ * 自 v1.3.1 起统一命名为 ApiException，旧类名 APIException 由 compat.php 的兼容自动加载器保持兼容
+ *
  * @author Mon <985558837@qq.com>
- * @version 1.0.0
+ * @version 1.1.0
  */
-class APIException extends AuthException
+class ApiException extends AuthException
 {
     /**
      * 无效AccessToken失败
@@ -26,6 +28,11 @@ class APIException extends AuthException
      * AccessToken App_id错误
      */
     const ACCESS_TOKEN_FAILD = 40120;
+
+    /**
+     * AccessToken数据编码失败（如扩展数据含非法UTF-8）
+     */
+    const ACCESS_TOKEN_ENCODE_ERROR = 40130;
 
     /**
      * 签名字段不存在
@@ -66,4 +73,9 @@ class APIException extends AuthException
      * 签名APPID参数错误
      */
     const APPID_PARAMS_FAILD = 40330;
+
+    /**
+     * 签名nonce存储异常（如Redis不可用）
+     */
+    const SIGN_NONCE_STORE_ERROR = 40240;
 }

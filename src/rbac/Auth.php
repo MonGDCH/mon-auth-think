@@ -64,34 +64,49 @@ class Auth
     ];
 
     /**
+     * 默认配置快照
+     *
+     * 构造时从 $config 属性的初始值复制，作为 init() 重建配置的基准，
+     * 避免常驻进程内多次初始化把上一次的配置累积进来。
+     *
+     * @var array
+     */
+    protected $default_config = [];
+
+    /**
      * 构造方法
      *
      * @param array $config 配置信息
      */
     public function __construct(array $config = [])
     {
+        $this->default_config = $this->config;
         if (!empty($config)) {
-            $this->config = array_merge($this->config, $config);
+            $this->init($config);
         }
     }
 
     /**
      * 初始化方法
      *
+     * 以默认配置为基准合并入参，不继承上一次调用残留的配置
+     *
      * @param array $config 配置信息
      * @return Auth
      */
     public function init(array $config = []): Auth
     {
-        if (!empty($config)) {
-            $this->config = array_merge($this->config, $config);
-        }
+        $this->config = array_merge($this->default_config, $config);
+        // 配置可能变更了表名/时间戳字段，必须丢弃已缓存Dao
+        $this->resetDao();
+
         return $this;
     }
 
-
     /**
      * 设置配置
+     *
+     * 在当前配置基础上增量合并，用于只覆盖个别配置项
      *
      * @param array $config 设置配置信息
      * @return Auth
@@ -99,8 +114,21 @@ class Auth
     public function setConfig(array $config): Auth
     {
         $this->config = array_merge($this->config, $config);
+        $this->resetDao();
 
         return $this;
+    }
+
+    /**
+     * 重置Dao实例缓存
+     *
+     * Dao在构造时快照了表名与时间戳字段，常驻进程下继续复用旧实例会读写错表
+     *
+     * @return void
+     */
+    protected function resetDao()
+    {
+        $this->daos = [];
     }
 
     /**
@@ -129,28 +157,28 @@ class Auth
      */
     public function check($rule, $uid, bool $relation = true): bool
     {
+        // 先规范化待验证规则：避免参数非法时也去查库，同时修复空规则列表直接放行(fail-open)的问题
+        $rule = $this->normalizeRule($rule);
+        if (empty($rule)) {
+            // 规则列表为空属于调用方错误，按无权限处理（fail-closed）
+            $this->triggerEvent($uid, $rule, 'failed', [], $relation);
+            return false;
+        }
+
         // 获取用户需要验证的所有有效规则列表
         $authList = $this->getAuthList($uid);
-        if (in_array($this->config['admin_mark'], (array) $authList)) {
+        if (in_array($this->config['admin_mark'], (array) $authList, true)) {
             // 触发rbac权限验证事件
             $this->triggerEvent($uid, $rule, 'admin', $authList, $relation);
             // 具备所有权限
             return true;
         }
 
-        // 获取需求验证的规则
-        if (is_string($rule)) {
-            $rule = [strtolower($rule)];
-        } else if (is_array($rule)) {
-            $rule = array_map('strtolower', $rule);
-        } else {
-            throw new RbacException('不支持的规则类型，只支持string、array类型', RbacException::RBAC_RULE_NOT_SUPPORT);
-        }
         // 保存验证通过的规则名
         $list = [];
         // 验证权限
         foreach ($authList as $auth) {
-            if (in_array($auth, $rule)) {
+            if (in_array($auth, $rule, true)) {
                 $list[] = $auth;
             }
         }
@@ -170,6 +198,36 @@ class Auth
         // 触发rbac权限验证不通过事件
         $this->triggerEvent($uid, $rule, 'failed', $diff, $relation);
         return false;
+    }
+
+    /**
+     * 规范化待验证的规则
+     *
+     * @param  string|array $rule 待验证的规则
+     * @throws RbacException
+     * @return array
+     */
+    protected function normalizeRule($rule): array
+    {
+        if (is_string($rule) || is_int($rule)) {
+            $rule = [(string) $rule];
+        } else if (!is_array($rule)) {
+            throw new RbacException('不支持的规则类型，只支持string、array类型', RbacException::RBAC_RULE_NOT_SUPPORT);
+        }
+
+        $result = [];
+        foreach ($rule as $item) {
+            if (!is_string($item) && !is_int($item)) {
+                throw new RbacException('规则列表只支持string、int类型', RbacException::RBAC_RULE_NOT_SUPPORT);
+            }
+            $item = strtolower(trim((string) $item));
+            if ($item === '') {
+                continue;
+            }
+            $result[$item] = $item;
+        }
+
+        return array_values($result);
     }
 
     /**
@@ -209,12 +267,12 @@ class Auth
         }
         $authList = [];
         // 判断是否拥有所有权限
-        if (in_array($this->config['admin_mark'], $ids)) {
+        if (in_array($this->config['admin_mark'], $ids, true)) {
             $authList[] = $this->config['admin_mark'];
             return $authList;
         }
-        // 获取权限规则
-        $rules = $this->getRule($uid);
+        // 获取权限规则（复用已查得的规则ID，同一请求内不再重复查询访问表）
+        $rules = $this->getRule($uid, $ids);
         foreach ($rules as $rule) {
             if (!$rule) {
                 continue;
@@ -229,19 +287,27 @@ class Auth
      * 获取权限规则
      *
      * @param integer|string $uid  用户ID
+     * @param array|null $ids     规则ID列表，传入时不再重复查询（供getAuthList复用同一请求内的查询结果）
      * @return array
      */
-    public function getRule($uid): array
+    public function getRule($uid, ?array $ids = null): array
     {
         // 获取规则节点
-        $ids = $this->getAuthIds($uid);
+        $ids = $ids ?? $this->getAuthIds($uid);
         if (empty($ids)) {
             return [];
         }
         // 构造查询条件
         $dao = $this->getRuleDao();
         $query = $dao->field(['id', 'pid', 'rule', 'title'])->where('status', $this->config['effective_status']);
-        if (!in_array($this->config['admin_mark'], $ids)) {
+        if (!in_array($this->config['admin_mark'], $ids, true)) {
+            // 规则ID统一转为整型，避免脏数据（如非数字）导致 MySQL 隐式转换告警或匹配到 id=0
+            $ids = array_values(array_filter(array_map('intval', $ids), function ($id) {
+                return $id > 0;
+            }));
+            if (empty($ids)) {
+                return [];
+            }
             $query->where('id', 'IN', $ids);
         }
         // 获取权限规则

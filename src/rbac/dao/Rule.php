@@ -10,6 +10,7 @@ use mon\auth\rbac\Auth;
 use mon\auth\rbac\Validate;
 use mon\auth\exception\RbacDaoException;
 use mon\auth\rbac\UpdateChildrenService;
+use mon\auth\rbac\dao\concern\FreshValidator;
 
 /**
  * 权限规则表
@@ -19,6 +20,8 @@ use mon\auth\rbac\UpdateChildrenService;
  */
 class Rule extends Dao
 {
+    use FreshValidator;
+
     /**
      * Auth实例
      *
@@ -65,9 +68,10 @@ class Rule extends Dao
      */
     public function add(array $option, array $ext = []): int
     {
-        $check = $this->validate()->scope('rule_add')->data($option)->check();
+        $validate = $this->validate();
+        $check = $validate->scope('rule_add')->data($option)->check();
         if (!$check) {
-            throw new RbacDaoException('新增权限规则参数错误：' . $this->validate()->getError());
+            throw new RbacDaoException('新增权限规则参数错误：' . $validate->getError());
         }
 
         $status = $option['status'];
@@ -113,9 +117,10 @@ class Rule extends Dao
      */
     public function modify(array $option, array $ext = []): bool
     {
-        $check = $this->validate()->scope('rule_modify')->data($option)->check();
+        $validate = $this->validate();
+        $check = $validate->scope('rule_modify')->data($option)->check();
         if (!$check) {
-            throw new RbacDaoException('修改权限规则参数错误：' . $this->validate()->getError());
+            throw new RbacDaoException('修改权限规则参数错误：' . $validate->getError());
         }
 
         $idx = $option['id'];
@@ -156,6 +161,15 @@ class Rule extends Dao
         // 更新数据
         $this->startTrans();
         try {
+            // 并发防护：事务内加锁重读并复核，前面校验阶段读取的数据可能已被并发修改
+            $lockedInfo = $this->where(['id' => $idx])->lock(true)->get();
+            if (!$lockedInfo
+                || $lockedInfo['pid'] != $ruleInfo['pid']
+                || $lockedInfo['status'] != $ruleInfo['status']
+            ) {
+                throw new RbacDaoException('修改权限规则失败： 规则数据已发生变更，请刷新后重试');
+            }
+
             // 修改规则信息
             $modifyInfo = array_merge($ext, [
                 'pid'       => $pid,
@@ -174,7 +188,8 @@ class Rule extends Dao
             if ($updateChildrenInvalidStatus || $updatePids) {
                 // 更新pid，需要更新所有后代的pids
                 if ($updatePids) {
-                    $sdk = new UpdateChildrenService($this->table);
+                    // 传入Dao的连接配置，保证与当前事务在同一连接内执行
+                    $sdk = new UpdateChildrenService($this->table, 'id', 'pid', 'pids', $this->getConnection());
                     // 判断是否需要更新状态为无效，更新后代pids信息
                     $save = $updateChildrenInvalidStatus ? $sdk->updateChildrenPidsAndStatus($idx, $pids, $status) : $sdk->updateChildrenPids($idx, $pids);
                 } else {

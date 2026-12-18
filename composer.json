@@ -1,6 +1,7 @@
 {
     "name": "mongdch/mon-auth-think",
     "description": "PHP权限控制库",
+    "version": "1.3.2",
     "keywords": [
         "jwt",
         "rbac",
@@ -30,7 +31,9 @@
         "psr-4": {
             "mon\\auth\\": "src"
         },
-        "files": []
+        "files": [
+            "src/compat.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {

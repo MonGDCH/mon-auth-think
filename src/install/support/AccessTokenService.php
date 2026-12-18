@@ -43,13 +43,15 @@ class AccessTokenService
     /**
      * 注册配置信息
      *
+     * 增量覆盖配置文件中的同名配置项，避免只传入局部配置时丢失盐等配置
+     *
      * @param array $config 配置信息
      * @return AccessTokenService
      */
     public function register(array $config): AccessTokenService
     {
         $config = $this->parseConfig($config);
-        $this->getService()->init($config);
+        $this->getService()->setConfig($config);
         return $this;
     }
 
@@ -60,7 +62,7 @@ class AccessTokenService
      * @param string $secret    应用秘钥
      * @param string $ip        签发ip地址
      * @param array $extend     扩展数据
-     * @throws \mon\auth\exception\APIException
+     * @throws \mon\auth\exception\ApiException
      * @return string
      */
     public function create(string $app_id, string $secret,  string $ip = '', array $extend = []): string
@@ -74,7 +76,7 @@ class AccessTokenService
      * @param string $app_id    应用ID
      * @param string $ip        签发ip地址
      * @param array $extend     扩展数据
-     * @throws \mon\auth\exception\APIException
+     * @throws \mon\auth\exception\ApiException
      * @return string
      */
     public function createToken(string $app_id, string $ip = '', array $extend = []): string
@@ -89,7 +91,7 @@ class AccessTokenService
      * @param string $app_id    应用ID
      * @param string $ip        请求ip地址
      * @param string $secret    应用秘钥
-     * @throws \mon\auth\exception\APIException
+     * @throws \mon\auth\exception\ApiException
      * @return array
      */
     public function getData(string $token, string $app_id, string $secret, string $ip = ''): array
@@ -103,7 +105,7 @@ class AccessTokenService
      * @param string $token     Token
      * @param string $ip        请求ip地址
      * @param string $app_id    应用ID
-     * @throws \mon\auth\exception\APIException
+     * @throws \mon\auth\exception\ApiException
      * @return array
      */
     public function getTokenData(string $token, string $app_id, string $ip = ''): array

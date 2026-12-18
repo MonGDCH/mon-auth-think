@@ -11,6 +11,8 @@ declare(strict_types=1);
 
 return [
     // 默认加密盐
+    // 注意：默认值占位符由 vendor:publish 替换为随机盐，若未替换（手工复制模板/发布失败）初始化会直接抛异常，
+    //      也可直接通过环境变量 AUTH_ACCESS_TOKEN_SALT 指定
     'salt'      => env('AUTH_ACCESS_TOKEN_SALT', '%s'),
     // 字段映射
     'field'     => [
@@ -35,18 +37,18 @@ return [
         'construct'    => [
             // 数组驱动APP应用数据列表，driver驱动为 ArrayDao 时有效
             'data'  => [
-                [
-                    // 应用ID
-                    'app_id'        => 'TEST123456789',
-                    // 应用秘钥
-                    'secret'        => 'klasjhghaalskfjqwpetoijhxc',
-                    // 应用名称
-                    'name'          => '测试',
-                    // 应用状态，1有效 0无效
-                    'status'        => 1,
-                    // 应用过期时间
-                    'expired_time'  => '',
-                ]
+                // [
+                //     // 应用ID
+                //     'app_id'        => 'TEST123456789',
+                //     // 应用秘钥
+                //     'secret'        => 'klasjhghaalskfjqwpetoijhxc',
+                //     // 应用名称
+                //     'name'          => '测试',
+                //     // 应用状态，1有效 0无效
+                //     'status'        => 1,
+                //     // 应用过期时间
+                //     'expired_time'  => '',
+                // ]
             ],
             // 数据库驱动操作表，driver驱动为 DatabaseDao 时有效
             'table'     => 'api_sign',
