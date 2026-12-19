@@ -412,22 +412,3 @@ $auth->setConfig(['nonce_store' => new RedisNonceStore($redis)]);
 | RBAC_MODEL_NOT_FOUND | 20100 | 数据模型不存在 |
 | RBAC_RULE_NOT_SUPPORT | 20200 | 不支持的规则 |
 
----
-
-## 版本与升级说明
-
-### v1.3.2 升级注意
-
-1. **配置合并语义变更**：`init($config)` 现在以默认配置为基准重建（不再累积历史配置）；需要增量覆盖请使用新增的 `setConfig($config)`。Gaia 的 `support\auth\*Service::register()` 已改为增量语义，行为基本无感知；
-2. **`instance($config)` 不再丢弃配置**：带配置调用会重新初始化单例，多套配置并存请改用 `newInstance($config)`；
-3. **占位符盐被拒绝**：`salt` 为 `''` 或 `'%s'` 时启动即抛 `AUTH_INIT_ERROR`。若曾手工复制 `vendor/mongdch/mon-auth-think/src/install/config/*.php` 模板，请确认盐已替换为真实随机值；
-4. **AccessToken IP 绑定语义明确化**：签发时 `ip` 为空表示不绑定IP。此前这类 token 在传入真实请求IP时会被判定“Token授权IP无效”，导致签发方漏传IP时该应用全部请求失败；
-5. **app_id 严格比较**：`AccessTokenAuth::getTokenData()` 与 `ArrayDao::getInfo()` 改为严格比较，`'0e1'`/`'0e2'` 一类的应用ID不再互相命中；
-6. **新增错误码** `ACCESS_TOKEN_ENCODE_ERROR`（40130），签发时扩展数据编码失败抛出该异常；
-7. RBAC 配置变更后会自动失效已缓存的 Dao（切换表名即时生效）；验证器按次创建，避免常驻进程内残留上次请求的校验错误信息；
-8. `UpdateChildrenService` 支持传入连接配置（第5个参数），须与 Dao 的连接一致。
-
-### 历史版本
-
-- v1.3.1：JWT未鉴权场景 TypeError、签名单边时间窗、RBAC fail-open、内置默认盐移除、RBAC pid环路拖死worker等修复，详见 [CHANGELOG.md](CHANGELOG.md)；
-- v1.1.0：Signature签名校验严格化、RBAC子角色越权修复、AES-256-GCM格式Token、nonce防重放。
